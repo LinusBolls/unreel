@@ -1,0 +1,41 @@
+name: Build
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npm test
+      - run: brew install xcodegen && xcodegen generate
+      - name: Build for the simulator
+        run: |
+          xcodebuild -project Unreel.xcodeproj -scheme Unreel -configuration Debug \
+            -sdk iphonesimulator -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build
+      - name: Launch in the simulator and screenshot
+        run: |
+          DEVICE=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE"
+          xcrun simctl install "$DEVICE" build/sim/Build/Products/Debug-iphonesimulator/Unreel.app
+          xcrun simctl launch "$DEVICE" dev.bolls.unreel
+          sleep 25
+          xcrun simctl io "$DEVICE" screenshot simulator.png
+          xcrun simctl spawn "$DEVICE" launchctl list | grep -q UIKitApplication:dev.bolls.unreel
+      - name: Build the unsigned IPA
+        run: |
+          xcodebuild -project Unreel.xcodeproj -scheme Unreel -configuration Release \
+            -sdk iphoneos -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO build
+          mkdir Payload
+          cp -R build/device/Build/Products/Release-iphoneos/Unreel.app Payload/
+          zip -qr Unreel-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unreel
+          path: |
+            Unreel-unsigned.ipa
+            simulator.png

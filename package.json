@@ -1,0 +1,7 @@
+{
+  "name": "unreel",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test --test-force-exit web/" },
+  "devDependencies": { "jsdom": "^26.1.0" }
+}
